@@ -1,0 +1,174 @@
+Modulo 9
+
+Practica 1
+
+
+sudo dnf update -y
+sudo dnf install -y wget perl policycoreutils-python-utils
+wget http://www.webmin.com/download/rpm/webmin-current.rpm
+sudo dnf install -y ./webmin-current.rpm
+sudo firewall-cmd --add-port=10000/tcp --permanent
+sudo firewall-cmd --reload
+sudo systemctl enable --now webmin
+sudo systemctl status webmin
+
+
+Practica 2
+
+
+sudo dnf update -y
+sudo dnf install -y yum-utils
+sudo dnf config-manager --add-repo https://rpm.releases.hashicorp.com/RHEL/hashicorp.repo
+sudo dnf -y install terraform
+sudo terraform version
+sudo mkdir -p terraform
+cd terraform
+sudo nano practica.tf
+
+terraform {
+  required_providers {
+    digitalocean = {
+      source  = "digitalocean/digitalocean"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "digitalocean" {
+	token = ""
+}
+
+# practice
+resource "digitalocean_droplet" "OS3VM" {
+image 	= "ubuntu-22-04-X64"
+name 	= "OS3VM"
+region	= "nyc1"
+size	= "s-1vcpu-1gb"
+ssh_keys	= [""]
+}
+
+sudo terraform init
+sudo terraform validate
+sudo terraform apply
+yes
+cat /etc/os-release
+
+
+Practica 3
+
+
+>En el Ansible Controller (Maquina server)
+
+sudo dnf install -y ansible python3-pip 
+sudo pip3 install pywinrm
+useradd ansible
+passwd ansible
+usermod -aG wheel ansible
+su ansible
+ssh-keygen
+nano /etc/ansible/hosts
+
+{[linux]
+ubuntu ansible_host=134.209.117.86 ansible_user=ansible
+
+[win]
+windows ansible_host=192.168.1.75 ansible_user=ansible ansible_password=rikelvin123 ansible_port=5985 ansible_connection=winrm ansible_winrm_transport=basic ansible_winrm_server_cert_validation=ignore ansible_shell_type=powershell}
+
+ansible -i /etc/ansible/hosts linux -m ping
+ansible -i /etc/ansible/hosts win -m win_ping
+
+>En el Ansible Client 1 (Linux)
+useradd -m ansible
+sudo mkdir /home/ansible/.ssh
+sudo chmod 700 /home/ansible/.ssh
+sudo touch /home/ansible/.ssh/authorized_keys
+sudo chmod 600 /home/ansible/.ssh/authorized_keys
+sudo chown -R ansible:ansible /home/ansible/.ssh
+usermod -aG sudo ansible
+
+
+>En el Ansible Client 2 (Windows - PowerShell)
+Set-ExecutionPolicy RemoteSigned -Force
+Enable-PSRemoting -Force
+Set-Item WSMan:\localhost\Service\Auth\Basic -value $true
+Set-Item WSMan:\localhost\Service\AllowUnencrypted -value $true
+Restart-Service WinRM
+Install-Module -Name PSWindowsUpdate -Force
+New-NetFirewallRule -Name "winRM HTTP" -Protocol TCP -LocalPort 5985 -Action Allow
+New-LocalUser -Name "ansible" -Password (ConvertTo-SecureString "rikelvin123" -AsPlainText -Force) -FullName 'Ansible User' -Description "Usuario Ansible"
+Add-LocalGroupMember -Group "administrators" -Member "ansible"
+winrm create winrm/config/Listener?Address=*+transport=HTTP
+
+
+Practica 4
+
+
+sudo nano copiarWindows.yml
+---
+- name: Copiar archivo en la misma máquina Windows
+  hosts: win
+  gather_facts: no
+  tasks:
+    - name: Copiar desde Desktop a Documents
+      win_command: powershell.exe -Command "Copy-Item -Path 'C:\\Users\\ansible\\Desktop\\OS3.txt' -Destination 'C:\\Users\\ansible\\Documents\\OS3.txt'"
+ansible-playbook copiarWindows.yml
+
+visudo
+ansible ALL=(ALL) NOPASSWD: ALL
+ansible linux -m reboot --become --become-user=root
+
+
+Practica 5
+
+
+sudo nano notepadWindows.yml
+{---
+- name: Instalar Notepad++ en Windows
+  hosts: win
+  tasks:
+    - name: Crear carpeta C:\Temp si no existe
+      win_file:
+        path: C:\Temp
+        state: directory
+
+    - name: Descargar el instalador de Notepad++
+      win_get_url:
+        url: https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.6.8/npp.8.6.8.Installer.x64.exe
+        dest: C:\Temp\npp_installer.exe
+
+    - name: Instalar Notepad++ en modo silencioso
+      win_package:
+        path: C:\Temp\npp_installer.exe
+        arguments: /S
+        product_id: Notepad++
+        state: present}
+
+ansible-playbook notepadWindows.yml
+
+sudo nano gninxLinux.yml
+{---
+- name: Instalar e iniciar NGINX en ansible1 (Ubuntu)
+  hosts: linux
+  become: true
+  tasks:
+    - name: Actualizar caché de APT
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Instalar NGINX
+      apt:
+        name: nginx
+        state: present
+
+    - name: Habilitar NGINX
+      systemd:
+        name: nginx
+        enabled: true
+
+    - name: Iniciar NGINX
+      systemd:
+        name: nginx
+        state: started}
+
+ansible-playbook nginxLinux.yml
